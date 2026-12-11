@@ -54,7 +54,7 @@ function RootLayoutNav() {
         <Stack.Screen name="deck/[id]" options={{ headerShown: true }} />
         <Stack.Screen
           name="study/[deckId]"
-          options={{ headerShown: true, gestureEnabled: false }}
+          options={{ headerShown: true, gestureEnabled: false, headerBackTitle: 'Back' }}
         />
         <Stack.Screen name="import/index" options={{ title: 'Import', presentation: 'modal' }} />
         <Stack.Screen name="search/index" options={{ title: 'Search', presentation: 'modal' }} />

@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 
 import { decksDao, studySessionsDao } from '@/src/lib/database';
 import { getXpData, getXpForNextLevel, type XpData } from '@/src/lib/gamification';
+import { getSettings } from '@/src/lib/settings';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import type { Deck } from '@/src/types';
 
@@ -13,19 +14,22 @@ export default function HomeScreen() {
   const [todayStats, setTodayStats] = useState({ cardsStudied: 0, cardsCorrect: 0, totalTime: 0 });
   const [streak, setStreak] = useState(0);
   const [xpData, setXpData] = useState<XpData | null>(null);
+  const [dailyLimit, setDailyLimit] = useState(120);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
-    const [allDecks, stats, currentStreak, xp] = await Promise.all([
+    const [allDecks, stats, currentStreak, xp, settings] = await Promise.all([
       decksDao.getAllDecks(),
       studySessionsDao.getTodayStats(),
       studySessionsDao.getStreak(),
       getXpData(),
+      getSettings(),
     ]);
     setDecks(allDecks);
     setTodayStats(stats);
     setStreak(currentStreak);
     setXpData(xp);
+    setDailyLimit(settings.dailyNewCardLimit + settings.dailyReviewLimit);
   }, []);
 
   useFocusEffect(
@@ -87,6 +91,31 @@ export default function HomeScreen() {
           </View>
         </Pressable>
       )}
+
+      {(() => {
+        const pct = Math.min(todayStats.cardsStudied / dailyLimit, 1);
+        const done = todayStats.cardsStudied >= dailyLimit;
+        const half = pct >= 0.5;
+        const barColor = done ? c.success : half ? '#F39C12' : c.danger;
+        return (
+          <View style={[styles.progressCard, { backgroundColor: c.surface }]}>
+            <View style={styles.progressHeader}>
+              <Text style={[styles.progressLabel, { color: c.text }]}>Daily goal</Text>
+              <Text style={[styles.progressCount, { color: barColor }]}>
+                {todayStats.cardsStudied} / {dailyLimit}
+              </Text>
+            </View>
+            <View style={[styles.progressTrack, { backgroundColor: c.border }]}>
+              <View
+                style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: barColor }]}
+              />
+            </View>
+            <Text style={[styles.progressSub, { color: c.textSecondary }]}>
+              {done ? 'Goal completed!' : `${dailyLimit - todayStats.cardsStudied} cards remaining`}
+            </Text>
+          </View>
+        );
+      })()}
 
       <View style={styles.statsGrid}>
         {[
@@ -240,6 +269,27 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
+  progressCard: {
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  progressLabel: { fontSize: 15, fontWeight: '600' },
+  progressCount: { fontSize: 15, fontWeight: '700' },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 6 },
+  progressFill: { height: 8, borderRadius: 4 },
+  progressSub: { fontSize: 12 },
   quickActions: {
     flexDirection: 'row',
     gap: 10,
