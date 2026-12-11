@@ -7,6 +7,7 @@ import { useStudyStore } from '@/src/stores/study.store';
 import { useSpeech } from '@/src/hooks/useSpeech';
 import { addXp, getXpForNextLevel, type Achievement } from '@/src/lib/gamification';
 import { FlipCard } from '@/src/components/study/FlipCard';
+import { ClozeCard } from '@/src/components/study/ClozeCard';
 import { AnswerButtons } from '@/src/components/study/AnswerButtons';
 
 export default function StudyScreen() {
@@ -32,6 +33,16 @@ export default function StudyScreen() {
     remainingCount,
     isComplete,
   } = useStudyStore();
+
+  const [buttonsVisible, setButtonsVisible] = useState(false);
+  useEffect(() => {
+    if (isFlipped) {
+      const t = setTimeout(() => setButtonsVisible(true), 420);
+      return () => clearTimeout(t);
+    } else {
+      setButtonsVisible(false);
+    }
+  }, [isFlipped]);
 
   useEffect(() => {
     startSession(id);
@@ -134,6 +145,11 @@ export default function StudyScreen() {
   const card = currentCard();
   if (!card) return null;
 
+  const isCloze = card.card.type === 'cloze';
+  const clozeAnswer = isCloze
+    ? ((card.card.front.match(/\{\{c\d+::([^}:]+?)(?:::[^}]*)?\}\}/) ?? [])[1] ?? '')
+    : '';
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: `${remainingCount()} remaining` }} />
@@ -142,26 +158,40 @@ export default function StudyScreen() {
         <View style={[styles.progressBar, { width: `${(cardsStudied / queue.length) * 100}%` }]} />
       </View>
 
-      <FlipCard
-        front={card.card.front}
-        back={card.card.back}
-        isFlipped={isFlipped}
-        onFlip={flipCard}
-        onSpeakFront={() => speak(card.card.front)}
-        onSpeakBack={() => {
-          const lines = card.card.back.split('\n').filter((l) => l.trim().length > 5);
-          const englishSentence = lines.find(
-            (l) => /^[A-Z]/.test(l.trim()) && l.includes(' ') && l.length > 10,
-          );
-          speak(englishSentence || card.card.front);
-        }}
-      />
+      {isCloze ? (
+        <ClozeCard
+          text={card.card.front}
+          answer={clozeAnswer}
+          isFlipped={isFlipped}
+          onFlip={flipCard}
+          onSpeakFront={() =>
+            speak(card.card.front.replace(/\{\{c\d+::([^}:]+?)(?:::[^}]*)?\}\}/g, '$1'))
+          }
+        />
+      ) : (
+        <FlipCard
+          front={card.card.front}
+          back={card.card.back}
+          isFlipped={isFlipped}
+          onFlip={flipCard}
+          onSpeakFront={() => speak(card.card.front)}
+          onSpeakBack={() => {
+            const lines = card.card.back.split('\n').filter((l) => l.trim().length > 5);
+            const englishSentence = lines.find(
+              (l) => /^[A-Z]/.test(l.trim()) && l.includes(' ') && l.length > 10,
+            );
+            speak(englishSentence || card.card.front);
+          }}
+        />
+      )}
 
-      <AnswerButtons
-        intervalPreview={intervalPreview}
-        onGrade={(grade: Grade) => answerCard(grade)}
-        visible={isFlipped}
-      />
+      <View style={styles.buttonsContainer}>
+        <AnswerButtons
+          intervalPreview={intervalPreview}
+          onGrade={(grade: Grade) => answerCard(grade)}
+          visible={buttonsVisible}
+        />
+      </View>
     </View>
   );
 }
@@ -170,6 +200,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
+    paddingBottom: 90,
+  },
+  buttonsContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
   },
   centered: {
     flex: 1,

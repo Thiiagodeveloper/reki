@@ -150,6 +150,74 @@ export async function getLast30DaysStats(): Promise<DailyStats[]> {
   }));
 }
 
+export async function getLast90DaysStats(): Promise<DailyStats[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    study_date: string;
+    cards_studied: number;
+    cards_correct: number;
+    total_time: number;
+  }>(
+    `SELECT
+      date(started_at) as study_date,
+      COALESCE(SUM(cards_studied), 0) as cards_studied,
+      COALESCE(SUM(cards_correct), 0) as cards_correct,
+      COALESCE(SUM(duration_seconds), 0) as total_time
+    FROM study_sessions
+    WHERE started_at >= datetime('now', '-90 days')
+    GROUP BY date(started_at)
+    ORDER BY study_date ASC`,
+  );
+
+  return rows.map((r) => ({
+    date: r.study_date,
+    cardsStudied: r.cards_studied,
+    cardsCorrect: r.cards_correct,
+    totalTime: r.total_time,
+  }));
+}
+
+export interface DeckStats {
+  deckId: number;
+  deckName: string;
+  totalCards: number;
+  totalCorrect: number;
+  totalSessions: number;
+  avgAccuracy: number;
+}
+
+export async function getPerDeckStats(): Promise<DeckStats[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    deck_id: number;
+    deck_name: string;
+    total_cards: number;
+    total_correct: number;
+    total_sessions: number;
+  }>(
+    `SELECT
+      s.deck_id,
+      d.name as deck_name,
+      COALESCE(SUM(s.cards_studied), 0) as total_cards,
+      COALESCE(SUM(s.cards_correct), 0) as total_correct,
+      COUNT(*) as total_sessions
+    FROM study_sessions s
+    JOIN decks d ON d.id = s.deck_id
+    WHERE s.cards_studied > 0
+    GROUP BY s.deck_id, d.name
+    ORDER BY total_cards DESC`,
+  );
+
+  return rows.map((r) => ({
+    deckId: r.deck_id,
+    deckName: r.deck_name,
+    totalCards: r.total_cards,
+    totalCorrect: r.total_correct,
+    totalSessions: r.total_sessions,
+    avgAccuracy: r.total_cards > 0 ? Math.round((r.total_correct / r.total_cards) * 100) : 0,
+  }));
+}
+
 export async function getAllTimeStats(): Promise<{
   totalCards: number;
   totalCorrect: number;

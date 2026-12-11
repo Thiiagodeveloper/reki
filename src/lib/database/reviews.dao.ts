@@ -136,6 +136,35 @@ export async function updateReview(
   );
 }
 
+export interface ForecastDay {
+  date: string;
+  count: number;
+}
+
+export async function getReviewForecast(days: number = 14): Promise<ForecastDay[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ due_date: string; count: number }>(
+    `SELECT date(due) as due_date, COUNT(*) as count
+     FROM reviews
+     WHERE state IN ('review', 'learning', 'relearning')
+       AND date(due) > date('now')
+       AND date(due) <= date('now', ? || ' days')
+     GROUP BY date(due)
+     ORDER BY due_date ASC`,
+    days,
+  );
+
+  const map = new Map(rows.map((r) => [r.due_date, r.count]));
+  const result: ForecastDay[] = [];
+  for (let i = 1; i <= days; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    const key = d.toISOString().split('T')[0];
+    result.push({ date: key, count: map.get(key) ?? 0 });
+  }
+  return result;
+}
+
 export async function getDueCountForDeck(
   deckId: number,
 ): Promise<{ newCount: number; dueCount: number }> {
