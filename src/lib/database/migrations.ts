@@ -55,12 +55,17 @@ const MIGRATION_V1 = [
   `CREATE INDEX IF NOT EXISTS idx_study_sessions_deck_id ON study_sessions(deck_id)`,
 ];
 
+const MIGRATION_V2 = [`ALTER TABLE reviews ADD COLUMN suspended_until TEXT`];
+
 interface Migration {
   version: number;
   statements: string[];
 }
 
-const migrations: Migration[] = [{ version: 1, statements: MIGRATION_V1 }];
+const migrations: Migration[] = [
+  { version: 1, statements: MIGRATION_V1 },
+  { version: 2, statements: MIGRATION_V2 },
+];
 
 export async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.runAsync(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)`);

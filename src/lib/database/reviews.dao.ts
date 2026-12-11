@@ -69,6 +69,7 @@ export async function getDueCards(
       c.created_at as card_created_at, c.updated_at as card_updated_at
     FROM reviews r JOIN cards c ON c.id = r.card_id
     WHERE c.deck_id = ? AND r.state = 'new'
+      AND (r.suspended_until IS NULL OR r.suspended_until <= datetime('now'))
     ORDER BY r.id ASC LIMIT ?`,
     deckId,
     newLimit,
@@ -79,6 +80,7 @@ export async function getDueCards(
       c.created_at as card_created_at, c.updated_at as card_updated_at
     FROM reviews r JOIN cards c ON c.id = r.card_id
     WHERE c.deck_id = ? AND r.state != 'new' AND r.due <= datetime('now')
+      AND (r.suspended_until IS NULL OR r.suspended_until <= datetime('now'))
     ORDER BY
       CASE r.state WHEN 'relearning' THEN 0 WHEN 'learning' THEN 1 ELSE 2 END,
       r.due ASC
@@ -165,6 +167,35 @@ export async function getReviewForecast(days: number = 14): Promise<ForecastDay[
   return result;
 }
 
+export async function buryCard(cardId: number): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `UPDATE reviews SET suspended_until = date('now', '+1 day') WHERE card_id = ?`,
+    cardId,
+  );
+}
+
+export async function suspendCard(cardId: number): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`UPDATE reviews SET suspended_until = '9999-12-31' WHERE card_id = ?`, cardId);
+}
+
+export async function unsuspendCard(cardId: number): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`UPDATE reviews SET suspended_until = NULL WHERE card_id = ?`, cardId);
+}
+
+export async function getSuspendInfo(deckId: number): Promise<Map<number, string | null>> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ card_id: number; suspended_until: string | null }>(
+    `SELECT r.card_id, r.suspended_until
+     FROM reviews r JOIN cards c ON c.id = r.card_id
+     WHERE c.deck_id = ?`,
+    deckId,
+  );
+  return new Map(rows.map((r) => [r.card_id, r.suspended_until]));
+}
+
 export async function getDueCountForDeck(
   deckId: number,
 ): Promise<{ newCount: number; dueCount: number }> {
@@ -172,8 +203,10 @@ export async function getDueCountForDeck(
   const row = await db.getFirstAsync<{ new_count: number; due_count: number }>(
     `
     SELECT
-      COUNT(CASE WHEN r.state = 'new' THEN 1 END) as new_count,
-      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new' THEN 1 END) as due_count
+      COUNT(CASE WHEN r.state = 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as new_count,
+      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as due_count
     FROM reviews r
     JOIN cards c ON c.id = r.card_id
     WHERE c.deck_id = ?

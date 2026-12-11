@@ -152,7 +152,7 @@ schema_version (version)
 
 ## 6. Features Pendientes (Priorizados)
 
-### P1 - Forecast de Reviews ⬜
+### P1 - Forecast de Reviews ✅
 
 **Que es:** Grafica que muestra cuantas cartas vencen en los proximos N dias.
 
@@ -173,7 +173,7 @@ schema_version (version)
 
 ---
 
-### P2 - Daily Progress en Dashboard ⬜
+### P2 - Daily Progress en Dashboard ✅
 
 **Que es:** Barra de progreso diaria visible en el dashboard mostrando cuantas cartas estudie hoy vs mi meta.
 
@@ -194,7 +194,7 @@ schema_version (version)
 
 ---
 
-### P3 - Fix Back Button "(tabs)" en Study Screen ⬜
+### P3 - Fix Back Button "(tabs)" en Study Screen ✅
 
 **Que es:** El back button en la pantalla de estudio muestra "(tabs)" en vez de el nombre del mazo.
 
@@ -204,7 +204,7 @@ schema_version (version)
 
 ---
 
-### P4 - Card States en Lista de Mazos ⬜
+### P4 - Card States en Lista de Mazos ✅
 
 **Que es:** En la lista de mazos mostrar cuantas cartas son New / Due (learning+review+relearning vencidas hoy).
 
@@ -218,7 +218,7 @@ schema_version (version)
 
 ---
 
-### P5 - Suspender/Enterrar Cartas ⬜
+### P5 - Suspender/Enterrar Cartas ✅
 
 **Que es:** Poder saltarse una carta temporalmente sin que vuelva a aparecer.
 

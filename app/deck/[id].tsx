@@ -15,7 +15,7 @@ import { useLocalSearchParams, Stack, router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
 
-import { cardsDao, decksDao } from '@/src/lib/database';
+import { cardsDao, decksDao, reviewsDao } from '@/src/lib/database';
 import { exportDeckAsApkg } from '@/src/lib/apkg';
 import type { Card, Deck } from '@/src/types';
 
@@ -25,6 +25,7 @@ export default function DeckDetailScreen() {
 
   const [deck, setDeck] = useState<Deck | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
+  const [suspendInfo, setSuspendInfo] = useState<Map<number, string | null>>(new Map());
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
@@ -33,12 +34,14 @@ export default function DeckDetailScreen() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const [deckData, cardsData] = await Promise.all([
+    const [deckData, cardsData, suspendData] = await Promise.all([
       decksDao.getDeckById(deckId),
       cardsDao.getCardsByDeck(deckId),
+      reviewsDao.getSuspendInfo(deckId),
     ]);
     setDeck(deckData);
     setCards(cardsData);
+    setSuspendInfo(suspendData);
     setLoading(false);
   }, [deckId]);
 
@@ -90,23 +93,86 @@ export default function DeckDetailScreen() {
     [loadData],
   );
 
+  const handleSuspendCard = useCallback(
+    (card: Card) => {
+      const suspended = suspendInfo.get(card.id);
+      const isSuspended = suspended != null && suspended > new Date().toISOString().split('T')[0];
+      const isPermanent = suspended === '9999-12-31';
+
+      const options: { text: string; onPress?: () => void; style?: 'cancel' | 'destructive' }[] =
+        [];
+
+      if (isSuspended) {
+        options.push({
+          text: 'Unsuspend',
+          onPress: async () => {
+            await reviewsDao.unsuspendCard(card.id);
+            loadData();
+          },
+        });
+      } else {
+        options.push({
+          text: 'Bury (skip today)',
+          onPress: async () => {
+            await reviewsDao.buryCard(card.id);
+            loadData();
+          },
+        });
+        options.push({
+          text: 'Suspend (indefinitely)',
+          style: 'destructive',
+          onPress: async () => {
+            await reviewsDao.suspendCard(card.id);
+            loadData();
+          },
+        });
+      }
+
+      options.push({ text: 'Cancel', style: 'cancel' });
+
+      const title = isPermanent ? 'Suspended' : isBuried ? 'Buried until tomorrow' : card.front;
+      Alert.alert(title, undefined, options);
+    },
+    [suspendInfo, loadData],
+  );
+
   const renderCard = useCallback(
-    ({ item }: { item: Card }) => (
-      <Pressable style={styles.cardItem} onPress={() => openEditModal(item)}>
-        <View style={styles.cardContent}>
-          <Text style={styles.cardFront} numberOfLines={2}>
-            {item.front}
-          </Text>
-          <Text style={styles.cardBack} numberOfLines={2}>
-            {item.back}
-          </Text>
-        </View>
-        <Pressable onPress={() => handleDeleteCard(item)} hitSlop={10}>
-          <Text style={styles.deleteBtn}>✕</Text>
+    ({ item }: { item: Card }) => {
+      const suspended = suspendInfo.get(item.id);
+      const today = new Date().toISOString().split('T')[0];
+      const isSuspended = suspended != null && suspended > today;
+      const isPermanent = suspended === '9999-12-31';
+
+      return (
+        <Pressable
+          style={[styles.cardItem, isSuspended && styles.cardItemSuspended]}
+          onPress={() => openEditModal(item)}
+          onLongPress={() => handleSuspendCard(item)}
+        >
+          <View style={styles.cardContent}>
+            <Text
+              style={[styles.cardFront, isSuspended && styles.cardTextSuspended]}
+              numberOfLines={2}
+            >
+              {item.front}
+            </Text>
+            <Text
+              style={[styles.cardBack, isSuspended && styles.cardTextSuspended]}
+              numberOfLines={2}
+            >
+              {item.back}
+            </Text>
+          </View>
+          {isSuspended && (
+            <Text style={styles.suspendedBadge}>{isPermanent ? 'suspended' : 'buried'}</Text>
+          )}
+          <Pressable onPress={() => handleDeleteCard(item)} hitSlop={10}>
+            <Text style={styles.deleteBtn}>✕</Text>
+          </Pressable>
         </Pressable>
-      </Pressable>
-    ),
-    [openEditModal, handleDeleteCard],
+      );
+    },
+    [openEditModal, handleDeleteCard, handleSuspendCard, suspendInfo],
   );
 
   return (
@@ -249,6 +315,22 @@ const styles = StyleSheet.create({
     color: '#B2BEC3',
     padding: 4,
     marginLeft: 12,
+  },
+  cardItemSuspended: {
+    opacity: 0.5,
+  },
+  cardTextSuspended: {
+    color: '#B2BEC3',
+  },
+  suspendedBadge: {
+    fontSize: 10,
+    color: '#B2BEC3',
+    backgroundColor: '#F1F2F6',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginRight: 8,
+    overflow: 'hidden',
   },
   empty: {
     alignItems: 'center',

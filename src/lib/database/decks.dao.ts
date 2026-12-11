@@ -31,8 +31,10 @@ export async function getAllDecks(): Promise<Deck[]> {
     SELECT
       d.id, d.name, d.description, d.created_at, d.updated_at,
       COUNT(c.id) as card_count,
-      COUNT(CASE WHEN r.state = 'new' THEN 1 END) as new_count,
-      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new' THEN 1 END) as due_count
+      COUNT(CASE WHEN r.state = 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as new_count,
+      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as due_count
     FROM decks d
     LEFT JOIN cards c ON c.deck_id = d.id
     LEFT JOIN reviews r ON r.card_id = c.id
@@ -49,8 +51,10 @@ export async function getDeckById(id: number): Promise<Deck | null> {
     SELECT
       d.id, d.name, d.description, d.created_at, d.updated_at,
       COUNT(c.id) as card_count,
-      COUNT(CASE WHEN r.state = 'new' THEN 1 END) as new_count,
-      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new' THEN 1 END) as due_count
+      COUNT(CASE WHEN r.state = 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as new_count,
+      COUNT(CASE WHEN r.due <= datetime('now') AND r.state != 'new'
+        AND (r.suspended_until IS NULL OR r.suspended_until <= date('now')) THEN 1 END) as due_count
     FROM decks d
     LEFT JOIN cards c ON c.deck_id = d.id
     LEFT JOIN reviews r ON r.card_id = c.id
